@@ -4,7 +4,7 @@ Version: 1.2.0
 Authors@R: c(
     person("Felix", "Zimmer", , "felix.zimmer@mail.de", role = c("aut", "cre"),
            comment = c(ORCID = "0000-0002-8127-0007")),
-    person("Rudolf", "Debelak", , "rudolf.debelak@psychologie.uzh.ch", role = c("aut"),
+    person("Rudolf", "Debelak", , "rudolf.debelak@gmail.com", role = c("aut"),
            comment = c(ORCID = "0000-0001-8900-2106")),
     person("Marc", "Egli", , "eglimar@ethz.ch", role = c("ctb"))
   )

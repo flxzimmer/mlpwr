@@ -69,7 +69,7 @@ simfun_irt1 <- function(N) {
 
   # test hypothesis
   mod <- mirt::mirt(dat)  # Fit 2PL Model
-  constrained <- "F = 1-4
+  constrained <- "F = 1-10
           CONSTRAIN = (1-4, a1)"
   mod_constrained <- mirt::mirt(dat, constrained)  # Fit 2PL with equal slopes
 

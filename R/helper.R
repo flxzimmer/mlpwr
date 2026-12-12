@@ -247,3 +247,29 @@ fix.argtype <- function(fun, boundaries, vectorise = FALSE) {
 
 
 
+
+
+
+# The new simulation results y of one design x in one simulation step
+# (addval(), addval_parallel()) must be finite numbers (TRUE/FALSE count as
+# 1/0). Otherwise an error names the design and the position of the first
+# bad result among the new results of that design in this step (1-based);
+# the same rule and text as mlpwr for Python. Before, an NA reached the
+# surrogate fits unchecked (errors such as "missing value where TRUE/FALSE
+# needed").
+check_new_results <- function(y, x) {
+    v <- suppressWarnings(as.numeric(unlist(y)))
+    bad <- which(!is.finite(v))
+    if (length(v) != length(y) || !length(bad))
+        return(invisible(TRUE))
+    shown <- paste0("(", paste(fmt_g(as.numeric(x)), collapse = ", "), ")")
+    stop("simfun returned a missing or non-finite value (NA, NaN or Inf) at ",
+        "design ", shown, ", replication ", bad[1], " of ", length(v),
+        " in this step", if (length(bad) > 1) paste0(" (", length(bad),
+        " such values)"), ". It must return a number, e.g. TRUE/FALSE for ",
+        "significance.", call. = FALSE)
+}
+
+# Numbers as in C's / Python's "%g" (6 significant digits, no padding), for
+# messages shared with mlpwr for Python
+fmt_g <- function(v) trimws(formatC(v, format = "g", digits = 10))

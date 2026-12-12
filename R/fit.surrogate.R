@@ -123,6 +123,24 @@ logi.fit <- function(dat, trans = TRUE, aggregate_fun, lastfit) {
 # ---------------------------------------------------------------------
 
 
+# Tiny random noise for repeated aggregated values (the duplicates in
+# datx$y), so that the fits never see equal responses: one rnorm() draw per
+# value, sd 1e-7. A value inside [0, 1] (e.g. a power) that the noise pushes
+# out of [0, 1] is reflected back into it, as before. Values outside [0, 1]
+# (criteria from a custom aggregate_fun, e.g. a ratio of 1.5 or a negative
+# difference) keep their scale; in mlpwr 1.1.1 and earlier they were reflected
+# (1.5 became about 0.5, -2 became 2), which distorted the fit.
+jitter_duplicates <- function(y) {
+    a <- y + stats::rnorm(length(y), sd = 1e-07)
+    unit <- y >= 0 & y <= 1
+    up <- which(unit & a > 1)
+    a[up] <- 1 - (a[up] - 1)
+    lo <- which(unit & a < 0)
+    a[lo] <- -a[lo]
+    a
+}
+
+
 
 fixpred <- function(x) {
     # get pred to [0,1] Interval
@@ -148,13 +166,8 @@ svm.fit <- function(dat, lastfit, tune = TRUE,aggregate_fun) {
     # data [especially the case of zero
     # variance]- add (a negligibly small amount
     # of) random noise
-    if (any(ind <- duplicated(datx$y))) {
-        a <- datx$y[ind]
-        a <- a + stats::rnorm(length(a), sd = 1e-07)
-        a[a > 1] <- 1 - (a[a > 1] - 1)
-        a[a < 0] <- -a[a < 0]
-        datx$y[ind] <- a
-    }
+    if (any(ind <- duplicated(datx$y)))
+        datx$y[ind] <- jitter_duplicates(datx$y[ind])
 
     # Determine if it is the first round
     firstround <- is.null(lastfit$pars_history)
@@ -278,13 +291,8 @@ gauss.fit <- function(dat, patience = 100, control,use_noise,aggregate_fun,noise
     weight <- if (use_noise || is.function(noise_fun))
         noise_variances(dat, xvars, noise_fun)
 
-    if (any(ind <- duplicated(datx$y))) {
-        a <- datx$y[ind]
-        a <- a + stats::rnorm(length(a), sd = 1e-07)
-        a[a > 1] <- 1 - (a[a > 1] - 1)
-        a[a < 0] <- -a[a < 0]
-        datx$y[ind] <- a
-    }
+    if (any(ind <- duplicated(datx$y)))
+        datx$y[ind] <- jitter_duplicates(datx$y[ind])
 
 
     # setup gpr arguments

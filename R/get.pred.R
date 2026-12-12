@@ -64,14 +64,23 @@ get.pred <- function(fit, dat, power, costfun, cost,
 
     if (task == "costthreshold") {
 
-        fn <- function(x) relu(costfun(x) - cost)/cost *
-            10^5 - fit$fitfun(x)
+        # the penalty relu(c - cost)/cost * 1e5 is relative to the threshold:
+        # with high fixed costs it can be smaller than a gain in power, so
+        # every design over the threshold (relative tolerance 1e-12 for
+        # rounding in costfun 1e-12) also gets 1e5: any affordable design beats
+        # any unaffordable one; the order is unchanged otherwise
+        fn <- function(x) {
+            cx <- costfun(x)
+            relu(cx - cost)/cost * 10^5 + over_budget(cx, cost) -
+                fit$fitfun(x)
+        }
 
         fn_batch <- function(X, idx) {
             costs <- grid_costs(costfun, X, idx, Domains, cache)
             if (is.null(costs))
                 return(NULL)
-            relu(costs - cost)/cost * 10^5 - batch_mean(fit$fitfun, X)
+            relu(costs - cost)/cost * 10^5 + over_budget(costs, cost) -
+                batch_mean(fit$fitfun, X)
         }
 
         par <- optimize_design(fn, Domains, integer, cands,
@@ -102,4 +111,24 @@ get.pred <- function(fit, dat, power, costfun, cost,
         edgeprediction = edgeprediction, bad.points = bad.points)
 
     return(re)
+}
+
+
+# Cost threshold (find.design(cost = )): 1e5 for each cost above the
+# threshold, with a relative tolerance of 1e-12 (rounding in costfun), else 0.
+# Added to the search objective, and used for the check of the reported
+# design (budget_warning()). Same rule as mlpwr for Python.
+over_budget <- function(costs, cost) (costs > cost * (1 + 1e-12)) * 1e5
+
+# Warning if the reported design of a cost-threshold search costs more than
+# the threshold (cost_final = costfun of that design alone, never the
+# vectorised form used to screen the grid). With the penalty above this
+# happens only if no design within the boundaries meets the threshold; the
+# design is then chosen by the relative penalty alone (as in mlpwr 1.1.1).
+budget_warning <- function(cost_final, cost) {
+    if (is.finite(cost_final) && over_budget(cost_final, cost) > 0)
+        warning("No design within the boundaries costs ", fmt_g(cost),
+            " or less: the reported design costs ", fmt_g(cost_final),
+            ". Raise cost or lower the boundaries.", call. = FALSE)
+    invisible(NULL)
 }

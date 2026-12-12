@@ -45,11 +45,15 @@ addval <- function(simfun, dat = list(), points = NULL,
         }
         a <- as.numeric(points[i, ])
 
-        resx <- c(resx, sim(xrows, i, each))
+        new <- sim(xrows, i, each)
+        check_new_results(new, xrows[i, ])
+        resx <- c(resx, new)
 
         while (minrun && length(resx) > 1 && stats::var(resx) ==
             0) {
-            resx <- c(resx, sim(xrows, i, 1))
+            new <- sim(xrows, i, 1)
+            check_new_results(new, xrows[i, ])
+            resx <- c(resx, new)
         }
         dat[[ind]]$y <- resx
     }
@@ -58,7 +62,7 @@ addval <- function(simfun, dat = list(), points = NULL,
     on.exit()
 
     if (!is.null(autosave_dir))
-        save(dat, file = file.path(autosave_dir, "dat_autosave.RData"))
+        autosave(dat, autosave_dir)
 
     return(dat)
 
@@ -80,4 +84,16 @@ check_autosave_dir <- function(autosave_dir) {
         stop("Could not create the directory autosave_dir = \"", autosave_dir,
             "\".", call. = FALSE)
     invisible(autosave_dir)
+}
+
+
+# Writes dat_autosave.RData into autosave_dir: the simulation results `dat`
+# and `rng_state`, the state of R's random number generator (.Random.seed)
+# right after these simulations. Restoring rng_state before resuming an
+# interrupted search with find.design(dat = dat) continues the random number
+# stream instead of drawing the same numbers again (as set.seed() with the
+# seed of the first run would); see the autosave_dir argument.
+autosave <- function(dat, autosave_dir) {
+    rng_state <- get0(".Random.seed", envir = globalenv(), inherits = FALSE)
+    save(dat, rng_state, file = file.path(autosave_dir, "dat_autosave.RData"))
 }

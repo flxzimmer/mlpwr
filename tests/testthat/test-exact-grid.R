@@ -403,8 +403,9 @@ test_that("the vectorised scan matches a straightforward reference implementatio
     G <- lex(bnd) + 0
     # several blocks of columns give the same values as one matrix
     environment(kmc$meansd_batch)$screen_block <- 7 * nrow(des) * 64
-    expect_identical(kmc$meansd_batch(G), ref_meansd(kmc, G))
-    expect_identical(kmc$mean_screen(G), ref_meansd(kmc, G)$mean)
+    # (equal up to BLAS rounding: blocks and one call can differ by an ulp)
+    expect_equal(kmc$meansd_batch(G), ref_meansd(kmc, G), tolerance = 1e-12)
+    expect_equal(kmc$mean_screen(G), ref_meansd(kmc, G)$mean, tolerance = 1e-12)
 
     mid <- sapply(bnd, mean)
     for (power in c(.8, .01)) {   # .01: power met everywhere, ties in cost

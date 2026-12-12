@@ -18,7 +18,7 @@
 #' @param init.perc numeric; percentage of evaluations used for the initialization phase
 #' @param dat list of data from a previous design result.
 #' @param silent logical; suppresses output during the search.
-#' @param autosave_dir character; a directory in which the `dat` object is saved after each update, as the file `dat_autosave.RData` (an existing file of that name is overwritten). The directory is created if it does not exist. It can be loaded for example using `load(file.path(autosave_dir, "dat_autosave.RData"))`.
+#' @param autosave_dir character; a directory in which the `dat` object is saved after each update, as the file `dat_autosave.RData` (an existing file of that name is overwritten). The directory is created if it does not exist. The file also contains `rng_state`, the state of the random number generator after these simulations. To resume an interrupted search, load the file, restore that state and pass `dat`, e.g. `load(file.path(autosave_dir, "dat_autosave.RData")); assign(".Random.seed", rng_state, envir = globalenv()); find.design(..., dat = dat)`. Restoring the state continues the random number stream; calling [set.seed()] with the seed of the interrupted run instead would repeat its random numbers. With `dat`, `evaluations` counts the additional evaluations, and `setsize` should be given as in the interrupted run (by default it is computed from `evaluations`).
 #' @param control list specifying arguments passed to the surrogate models. For example, list(covtype='gauss') can be used with the gpr surrogate to use a different covariance structure than the default.
 #' @param continue Object of class designresult as created by the find.design function. Will be used to continue the search, using all collected simulation results so far. The settings of the previous search (e.g. `setsize`, `ci`, `time`, `control`, `aggregate_fun`, `noise_fun`, `integer`, `use_noise`, `autosave_dir`, `optimizer`, `parallel`) are reused unless they are given explicitly; so is the target (`power` or `cost`). `evaluations` is the number of additional evaluations. Results from mlpwr 1.1.1 and earlier store no settings (except `aggregate_fun`): for them, `continue` uses `noise_fun = "bernoulli"` and `optimizer = "genoud"`, the methods of those versions (unless given explicitly), so the continued search keeps its method; other settings take their defaults.
 #' @param goodvals currently unused; kept for backward compatibility. The search always treats higher criterion values (e.g. statistical power) as better, which corresponds to the value "high" (default). Other values give a warning.
@@ -224,6 +224,12 @@ find.design <- function(simfun, boundaries, power = NULL,
         names(boundaries) <- names(as.list(args(simfun)))[1]
     }
 
+    # integer designs: only whole numbers inside the boundaries are valid, so
+    # non-integer bounds are rounded inwards (10.2 to 20.8 -> 11 to 20) before
+    # the first simulation (see integer_boundaries())
+    if (isTRUE(integer))
+        boundaries <- integer_boundaries(boundaries)
+
     # determine number of points
     n.points <- n.startsets * length(boundaries)
 
@@ -412,6 +418,9 @@ find.design <- function(simfun, boundaries, power = NULL,
     if(!noresult) {
       power_final = fit$fitfun(as.numeric(pred$points))
       cost_final = costfun(as.numeric(pred$points))
+      # cost threshold: the reported design's own cost (see budget_warning())
+      if (task == "costthreshold")
+        budget_warning(cost_final, cost)
     } else {
       power_final = NA
       cost_final = NA

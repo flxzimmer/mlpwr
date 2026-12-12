@@ -188,17 +188,21 @@ addval_parallel <- function(simfun, dat, points, each, minrun, autosave_dir, par
         }
 
         # combine the values as replicate() does in the sequential path
-        resx <- c(resx, simplify2array(vals[rows == i], higher = TRUE))
+        new <- simplify2array(vals[rows == i], higher = TRUE)
+        check_new_results(new, xrows[i, ])
+        resx <- c(resx, new)
 
         while (minrun && length(resx) > 1 && stats::var(resx) == 0) {
-            resx <- c(resx, simplify2array(par_eval(simfun, xrows, i, par),
-                higher = TRUE))
+            new <- simplify2array(par_eval(simfun, xrows, i, par),
+                higher = TRUE)
+            check_new_results(new, xrows[i, ])
+            resx <- c(resx, new)
         }
         dat[[ind]]$y <- resx
     }
 
     if (!is.null(autosave_dir))
-        save(dat, file = file.path(autosave_dir, "dat_autosave.RData"))
+        autosave(dat, autosave_dir)
 
     return(dat)
 }

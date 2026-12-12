@@ -117,8 +117,9 @@ After discussions with the schools experts we deem items 1-4 the most important 
 # Fit 2PL model
 mod <- mirt(sim_data)
 
-# Rasch contsraint for items 1-4
-constrained <- "F = 1-4
+# Rasch constraint for items 1-4: all 10 items load on F (2PL), with equal
+# slopes for items 1-4
+constrained <- "F = 1-10
           CONSTRAIN = (1-4, a1)"
 # Fit constrained model
 mod_constrained <- mirt(sim_data, constrained)  # Fit 2PL with equal item discrimination
@@ -157,7 +158,7 @@ simfun_irt1 <- function(N) {
 
     # test hypothesis
     mod <- mirt(dat)  # Fit 2PL Model
-    constrained <- "F = 1-4
+    constrained <- "F = 1-10
           CONSTRAIN = (1-4, a1)"
     mod_constrained <- mirt(dat, constrained)  # Fit 2PL with equal slopes
 
@@ -192,8 +193,8 @@ if (!regenerate) {
 
 ```{r, results='hide', eval = regenerate}
 set.seed(123)
-res <- find.design(simfun = simfun_irt1, boundaries = c(40,
-    100), power = .95, evaluations = 2000)
+res <- find.design(simfun = simfun_irt1, boundaries = c(500,
+    2500), power = .95, evaluations = 2000)
 ```
 
 ```{r, include=FALSE, eval = regenerate}

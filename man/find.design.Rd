@@ -65,7 +65,7 @@ find.design(
 
 \item{silent}{logical; suppresses output during the search.}
 
-\item{autosave_dir}{character; a directory in which the \code{dat} object is saved after each update, as the file \code{dat_autosave.RData} (an existing file of that name is overwritten). The directory is created if it does not exist. It can be loaded for example using \code{load(file.path(autosave_dir, "dat_autosave.RData"))}.}
+\item{autosave_dir}{character; a directory in which the \code{dat} object is saved after each update, as the file \code{dat_autosave.RData} (an existing file of that name is overwritten). The directory is created if it does not exist. The file also contains \code{rng_state}, the state of the random number generator after these simulations. To resume an interrupted search, load the file, restore that state and pass \code{dat}, e.g. \verb{load(file.path(autosave_dir, "dat_autosave.RData")); assign(".Random.seed", rng_state, envir = globalenv()); find.design(..., dat = dat)}. Restoring the state continues the random number stream; calling \code{\link[=set.seed]{set.seed()}} with the seed of the interrupted run instead would repeat its random numbers. With \code{dat}, \code{evaluations} counts the additional evaluations, and \code{setsize} should be given as in the interrupted run (by default it is computed from \code{evaluations}).}
 
 \item{control}{list specifying arguments passed to the surrogate models. For example, list(covtype='gauss') can be used with the gpr surrogate to use a different covariance structure than the default.}
 
