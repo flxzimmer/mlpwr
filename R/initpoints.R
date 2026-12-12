@@ -88,3 +88,57 @@ integer_boundaries <- function(boundaries) {
     }
     boundaries
 }
+
+
+# Check the start_range argument of find.design() against the boundaries
+# (already a named list) and return it in the same form: a list with one
+# c(lower, upper) per design parameter, named and ordered as the boundaries.
+# With integer designs, find.design() first rounds the boundaries inwards
+# (integer_boundaries()); start_range is then rounded inwards in the same way
+# (lower bound up, upper bound down) and must lie within these rounded
+# boundaries. As both ends are whole numbers, this is the same as lying
+# within the boundaries as given. Without start_range nothing here runs, so
+# results are those of integer_boundaries() alone.
+check_start_range <- function(start_range, boundaries, integer) {
+    k <- length(boundaries)
+    dnames <- names(boundaries)
+    if (!is.list(start_range)) {
+        if (k > 1)
+            stop("start_range must be a list with one c(lower, upper) per ",
+                "design parameter, like boundaries.", call. = FALSE)
+        start_range <- list(start_range)
+        names(start_range) <- dnames
+    }
+    if (length(start_range) != k)
+        stop("start_range must have one c(lower, upper) per design ",
+            "parameter (", k, "), like boundaries.", call. = FALSE)
+    sn <- names(start_range)
+    if (!is.null(sn) && any(nzchar(sn))) {
+        if (!setequal(sn, dnames))
+            stop("The names of start_range (", paste(sn, collapse = ", "),
+                ") must match those of boundaries (",
+                paste(dnames, collapse = ", "), ").", call. = FALSE)
+        start_range <- start_range[dnames]
+    } else {
+        names(start_range) <- dnames
+    }
+    for (nm in dnames) {
+        s <- start_range[[nm]]
+        b <- boundaries[[nm]]
+        if (!is.numeric(s) || length(s) != 2 || any(!is.finite(s)))
+            stop("start_range for ", nm, " must be two finite numbers ",
+                "c(lower, upper).", call. = FALSE)
+        if (integer)
+            s <- c(ceiling(s[1] - 1e-8), floor(s[2] + 1e-8))
+        if (!(s[1] < s[2]))
+            stop("start_range for ", nm, " must have a lower bound below ",
+                "its upper bound", if (integer) " (after rounding to whole numbers)",
+                ".", call. = FALSE)
+        if (s[1] < min(b) || s[2] > max(b))
+            stop("start_range for ", nm, " (", s[1], " to ", s[2],
+                ") must lie within the boundaries (", min(b), " to ",
+                max(b), ").", call. = FALSE)
+        start_range[[nm]] <- as.numeric(s)
+    }
+    start_range
+}

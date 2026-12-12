@@ -1,3 +1,23 @@
+# mlpwr 1.2.0.9002
+
+## New
+
+* `find.design(start_range = )` sets where the initial designs are placed, separately from the search range `boundaries`. For example, `boundaries = c(25, 1600), start_range = c(100, 400)` starts with designs between 100 and 400 and can still return any design between 25 and 1600. With `integer = TRUE` it is rounded inwards like `boundaries` and must lie within the rounded boundaries. The default `NULL` places the initial designs over `boundaries`, as before.
+* A `noise_fun` function with the attribute `all_designs = TRUE` is called once with the simulation data of all designs and returns one variance per design, e.g. for a noise model fitted across designs (see "Noise functions across designs" in `?find.design`). Functions without the attribute are called once per design, as before.
+
+## Changes
+
+* Cost threshold (`cost = `): a design that meets the threshold is now always preferred to one that does not. Before, with high fixed costs the penalty for exceeding the threshold (relative to it) could be smaller than the gain in power: `costfun = function(n) 1e8 + n` with a threshold that allows n = 35 gave n = 100. If no design within the boundaries meets the threshold, a design above it is still reported (chosen as before), now with a warning that gives both costs. Searches whose design met the threshold give the same results as before.
+* Integer designs (`integer = TRUE`, the default) with non-integer boundaries: the lower bound is rounded up and the upper bound down before the first simulation (`c(10.2, 20.8)` searches 11 to 20). Before, 10.2 and 20.8 themselves were simulated. Whole-number boundaries give the same results as before. A range with fewer than two whole numbers (e.g. `c(4.5, 5.4)`) is an error.
+* `autosave_dir`: the file also contains `rng_state`, the state of the random number generator after the saved simulations. Restoring it before resuming with `find.design(dat = dat)` continues the random number stream (see `?find.design`).
+* Documentation: with a power target and the GPR surrogate, the design is chosen with an optimism bonus (m + 0.3 SE >= target), so its estimated power can lie slightly below the target. `?find.design` (value) and `summary()` now say so. The search itself is unchanged. The Python port should carry the same note.
+
+## Bug fixes
+
+* A missing or non-finite simulation result (`NA`, `NaN` or `Inf`) stops the search with an error that names the design and the replication, e.g. "simfun returned a missing or non-finite value (NA, NaN or Inf) at design (200), replication 3 of 25 in this step". Before, it reached the surrogate fits and gave errors such as "missing value where TRUE/FALSE needed". This also holds with a `noise_fun` that has `all_designs = TRUE`.
+* Custom criteria (a custom `aggregate_fun`, e.g. a ratio) keep their scale in the GPR and SVR fits. Repeated values outside [0, 1] were reflected into [0, 1] (a ratio of 1.5 became 0.5). Values inside [0, 1], e.g. statistical power, give the same results as before.
+* `example.simfun("irt1")` and the IRT vignette: the constrained model of the Rasch-vs-2PL test keeps all 10 items (`F = 1-10`, equal slopes for items 1-4). `F = 1-4` also set the slopes of items 5-10 to zero, so the test had 9 instead of 3 degrees of freedom and far too much power. The vignette's example is recomputed: the recommended sample size is much larger.
+
 # mlpwr 1.2.0
 
 ## In short
@@ -58,12 +78,6 @@
 * Fewer than 4 initial designs no longer crash the optimiser.
 * `find.design()` no longer picks up user variables called `n_updates`, `n.bad.fits`, `n.bad.predictions`, `n.edgepredictions` or `fit` from the global environment.
 * `find.design()` works in a fresh session in which no random number has been drawn yet.
-* A missing or non-finite simulation result (`NA`, `NaN` or `Inf`) now stops the search with an error that names the design and the replication, e.g. "simfun returned a missing or non-finite value (NA, NaN or Inf) at design (200), replication 3 of 25 in this step". Before, it reached the surrogate fits unchecked and gave errors such as "missing value where TRUE/FALSE needed".
-* Custom criteria (a custom `aggregate_fun`, e.g. a ratio) keep their scale in the GPR and SVR fits. Repeated aggregated values outside [0, 1] were treated like probabilities and reflected into [0, 1] (a ratio of 1.5 became 0.5). Values inside [0, 1], e.g. statistical power, give the same results as before.
-* Cost threshold (`cost = `): with high fixed costs the search could report a design above the threshold although cheaper designs met it (e.g. `costfun = function(n) 1e8 + n` and a threshold that allows n = 35 gave n = 100): the penalty for exceeding the threshold is relative to it and was then smaller than the gain in power. Every design above the threshold now gets an additional large penalty, so a design that meets the threshold is always preferred. If no design within the boundaries meets it, a design above the threshold is reported as before (chosen by the relative penalty), now with a warning that gives both costs. Searches whose design met the threshold anyway give the same results as before.
-* Integer designs (`integer = TRUE`, the default) with non-integer boundaries: the lower bound is rounded up and the upper bound down before the first simulation (`c(10.2, 20.8)` searches 11 to 20). Before, the boundaries themselves (10.2, 20.8) were simulated, and other initial designs could be rounded to 10 or 21. Whole-number boundaries give the same results as before. Boundaries with fewer than two whole numbers (e.g. `c(4.5, 5.4)`) are an error.
-* `autosave_dir`: the file now also contains `rng_state`, the state of the random number generator after the saved simulations. Restoring it before resuming an interrupted search with `find.design(dat = dat)` continues the random number stream (see `?find.design`); calling `set.seed()` with the seed of the first run would repeat its random numbers.
-* `example.simfun("irt1")` and the IRT vignette: the constrained model of the Rasch-vs-2PL test now keeps all 10 items (`F = 1-10`, equal slopes for items 1-4). `F = 1-4` also set the slopes of items 5-10 to zero, so the test had 9 instead of 3 degrees of freedom and far too much power. The vignette's example is recomputed: the recommended sample size is much larger.
 * Simfuns and costfuns that take a vector and have extra arguments with defaults, e.g. `function(x, verbose = FALSE)`, now work with several design parameters.
 * Simulation output is silenced without removing your own `sink()`, so e.g. `capture.output()` works. `silent = TRUE` prints nothing.
 * `simulations_data()` works without an SD function, uses the search's `aggregate_fun`, and with a `noise_fun` function takes the SE from it (it gave NaN for results other than 0/1).

@@ -45,8 +45,9 @@ simulations_data <- function(ds) {
   # with a noise_fun function, the SE is the square root of its variance
   # (as used by the search); otherwise the binomial SE of power
   noise_fun = ds$settings$noise_fun
-  re$SE = if (is.function(noise_fun)) sqrt(vapply(dat, noise_fun, numeric(1))) else
-    getweight(dat, weight.type = "sd")
+  re$SE = if (!is.function(noise_fun)) getweight(dat, weight.type = "sd") else
+    if (noise_fun_all_designs(noise_fun)) sqrt(noise_fun_variances(dat, noise_fun)) else
+    sqrt(vapply(dat, noise_fun, numeric(1)))
   re$Evaluations = getweight(dat, weight.type = "freq")
 
   re = as.data.frame(re)

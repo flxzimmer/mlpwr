@@ -80,7 +80,7 @@ binary_results <- function(dat) {
 }
 
 noise_variances <- function(dat, xvars, noise_fun) {
-    if (is.function(noise_fun)) return(sapply(dat, noise_fun))
+    if (is.function(noise_fun)) return(noise_fun_variances(dat, noise_fun))
     if (identical(noise_fun, "logistic") && binary_results(dat))
         return(logistic_var(dat, xvars))
     if (identical(noise_fun, "logistic"))
@@ -88,6 +88,30 @@ noise_variances <- function(dat, xvars, noise_fun) {
     if (identical(noise_fun, "bernoulli"))
         return(getweight(dat, weight.type = "var"))
     check_noise_fun(noise_fun)
+}
+
+# A noise_fun function is called once per design (sapply over the
+# simulation data, as in mlpwr <= 1.2.0), unless it carries the attribute
+# all_designs = TRUE: then it is called once with the whole simulation data
+# (the list of designs that the character methods see) and returns one
+# variance per design, e.g. for a noise model fitted across all designs.
+noise_fun_all_designs <- function(noise_fun) {
+    isTRUE(attr(noise_fun, "all_designs", exact = TRUE))
+}
+
+noise_fun_variances <- function(dat, noise_fun) {
+    if (!noise_fun_all_designs(noise_fun)) return(sapply(dat, noise_fun))
+    v <- noise_fun(dat)
+    if (!is.numeric(v) || length(v) != length(dat))
+        stop("noise_fun has the attribute all_designs = TRUE, so it must ",
+            "return a numeric vector with one variance per design (",
+            length(dat), "), not ", if (is.numeric(v))
+                paste0("one of length ", length(v)) else
+                paste0("an object of class ", class(v)[1]), ".", call. = FALSE)
+    if (anyNA(v) || any(v < 0))
+        stop("noise_fun returned missing or negative variances.",
+            call. = FALSE)
+    as.numeric(v)
 }
 
 logistic_var <- function(dat, xvars) {

@@ -29,7 +29,8 @@ find.design(
   integer = TRUE,
   use_noise = TRUE,
   optimizer = c("auto", "genoud"),
-  parallel = FALSE
+  parallel = FALSE,
+  start_range = NULL
 )
 }
 \arguments{
@@ -49,7 +50,7 @@ find.design(
 
 \item{costfun}{function that takes a vector of design parameters as input and outputs a cost, e.g. monetary costs. Necessary for simfuns with multiple input dimensions. For the exhaustive search over integer grids (see \code{optimizer}), costfun is evaluated for all grid points in one call where that gives exactly the pointwise values, e.g. for \code{function(n, k) 5 * n + 20 * k} or \code{function(x) 5 * x[1] + 20 * x[2]}. A costfun that cannot be evaluated that way (e.g. \code{function(x) sum(x)} or one with \code{if}) is used in the exhaustive search only on grids of at most 100 points; larger grids then use \code{rgenoud::genoud}.}
 
-\item{cost}{numeric; cost threshold. Design parameter set with highest power is searched among sets that fulfill this cost threshold.}
+\item{cost}{numeric; cost threshold. Design parameter set with highest power is searched among sets that fulfill this cost threshold. Any design that fulfills it is preferred to any design that does not. If no design within the boundaries fulfills it, the search still reports a design (the one with the smallest penalty for exceeding the threshold relative to it, minus its power) and gives a warning with the threshold and the design's cost.}
 
 \item{surrogate}{character; which surrogate model should be used. The default is 'logreg' for one design parameter and 'gpr' for multiple design parameters. The current options are: 'gpr', 'svr', 'logreg', 'reg' for one-dimensional designs and 'gpr' and 'svr' for multi-dimensional designs. Other values give an error.}
 
@@ -73,7 +74,7 @@ find.design(
 
 \item{aggregate_fun}{function to aggregate results of the evaluations of the simulation function; the default is \code{mean}, as for statistical power.}
 
-\item{noise_fun}{how the noise variance of the aggregated Monte Carlo results at each design is obtained. Either a function, which is applied to each element of the simulation data (a list with the design \code{x} and the simulation results \code{y}) and returns the variance of the aggregate, or one of the character values \code{"logistic"} (default) and \code{"bernoulli"} for the variance \eqn{p(1-p)/n} of statistical power, where \eqn{n} is the number of performed evaluations at a design and \eqn{p} its power. With \code{"bernoulli"}, \eqn{p} is the design's own proportion of successes, as in mlpwr 1.1.1 and earlier (the default there). With \code{"logistic"}, the GPR surrogate takes \eqn{p} from a logistic regression of all simulation results on the design parameters instead: the design's own proportion gives designs with lucky draws more weight and biases the surrogate (upwards for power above .5). \code{"logistic"} only changes the fit of the GPR surrogate; elsewhere (the other surrogates, which do not use the noise variance, and the additional GPR that supplies the standard error for them and for the \code{ci} rule) it acts like \code{"bernoulli"}. Both character values are meant for statistical power, i.e. the mean of 0/1 (or \code{TRUE}/\code{FALSE}) simulation results: they ignore \code{aggregate_fun} (\code{p} is the mean of the results). The logistic regression of \code{"logistic"} needs 0/1 results; if \code{simfun} returns other results (e.g. proportions), a GPR search with \code{"logistic"} (and \code{use_noise = TRUE}) uses \code{"bernoulli"} instead, as mlpwr 1.1.1 did, says so in a message and stores \code{"bernoulli"} in the settings of the result. Use \code{noise_fun = "bernoulli"} to reproduce results of mlpwr 1.1.1; \code{continue} also uses it for results from mlpwr 1.1.1 (see \code{continue}).}
+\item{noise_fun}{how the noise variance of the aggregated Monte Carlo results at each design is obtained. Either a function, which is applied to each element of the simulation data (a list with the design \code{x} and the simulation results \code{y}) and returns the variance of the aggregate, or one of the character values \code{"logistic"} (default) and \code{"bernoulli"} for the variance \eqn{p(1-p)/n} of statistical power, where \eqn{n} is the number of performed evaluations at a design and \eqn{p} its power. With \code{"bernoulli"}, \eqn{p} is the design's own proportion of successes, as in mlpwr 1.1.1 and earlier (the default there). With \code{"logistic"}, the GPR surrogate takes \eqn{p} from a logistic regression of all simulation results on the design parameters instead: the design's own proportion gives designs with lucky draws more weight and biases the surrogate (upwards for power above .5). \code{"logistic"} only changes the fit of the GPR surrogate; elsewhere (the other surrogates, which do not use the noise variance, and the additional GPR that supplies the standard error for them and for the \code{ci} rule) it acts like \code{"bernoulli"}. Both character values are meant for statistical power, i.e. the mean of 0/1 (or \code{TRUE}/\code{FALSE}) simulation results: they ignore \code{aggregate_fun} (\code{p} is the mean of the results). The logistic regression of \code{"logistic"} needs 0/1 results; if \code{simfun} returns other results (e.g. proportions), a GPR search with \code{"logistic"} (and \code{use_noise = TRUE}) uses \code{"bernoulli"} instead, as mlpwr 1.1.1 did, says so in a message and stores \code{"bernoulli"} in the settings of the result. Use \code{noise_fun = "bernoulli"} to reproduce results of mlpwr 1.1.1; \code{continue} also uses it for results from mlpwr 1.1.1 (see \code{continue}). A function can also get all designs at once (see the section "Noise functions across designs").}
 
 \item{integer}{logical  indicating whether the design parameters are integers or not; the default is \code{TRUE}, which is suitable for sample size, for example.}
 
@@ -82,9 +83,11 @@ find.design(
 \item{optimizer}{character; how the next design is chosen from the surrogate model in each update. With \code{"auto"} (default), integer designs are searched exhaustively when the grid of integer design parameter combinations within the boundaries is small enough that this is faster than \code{rgenoud::genoud} (the number of grid points times the number of simulated designs is at most 100,000): the objective is evaluated at every grid point and the best one is taken (ties go to the point with the smallest first design parameter, then the smallest second, and so on). Larger grids and continuous designs (\code{integer = FALSE}) use \code{rgenoud::genoud}. With \code{"genoud"}, \code{rgenoud::genoud} alone is used, as in mlpwr 1.1.1 and earlier, e.g. to reproduce earlier results. Both settings use the random number stream in the same way, so they give identical results whenever \code{genoud} finds the best grid point (nearly always for one design parameter).}
 
 \item{parallel}{run the simulations on several CPU cores. \code{FALSE} (default): one after the other, as in earlier versions. \code{TRUE}: use all cores but one. A whole number: use that many cores (\code{1} is the same as \code{FALSE}). Needs the packages future, future.apply and parallelly. See the section "Parallel computation".}
+
+\item{start_range}{where the initial designs are placed, in the same format as \code{boundaries} (a vector \code{c(lower, upper)} for one design parameter, otherwise a list with one such vector per design parameter, named or in the order of \code{boundaries}). \code{NULL} (default): the initial designs are spread over \code{boundaries}, as in earlier versions. Otherwise the \code{n.startsets} times the number of design parameters initial designs are spread over \code{start_range} in the same way (both ends of each range, the rest in between), while the search for the design still covers all of \code{boundaries}. Use it when a plausible range for the design is known but the design should not be restricted to it: e.g. \code{boundaries = c(25, 1600)} with \code{start_range = c(100, 400)} starts with designs between 100 and 400 and can still move to any design between 25 and 1600. \code{start_range} must lie within \code{boundaries} and have a lower bound below its upper bound in every design parameter; with \code{integer = TRUE} it is rounded inwards to whole numbers, like \code{boundaries} (e.g. \code{c(100.5, 400.5)} becomes 101 to 400), and must lie within the rounded \code{boundaries}. It is only used to generate the initial data, so it is ignored (with a warning) when \code{dat} or \code{continue} is given, and it is not reused by \code{continue}. A non-\code{NULL} value is stored in the \code{settings} of the result.}
 }
 \value{
-function returns an object of class designresult
+function returns an object of class designresult. Its element \code{final} holds the recommended design (\code{design}), its estimated power (\code{power}, the mean of the surrogate model), the standard error of that estimate (\code{se}) and its cost (\code{cost}). With a power target and the GPR surrogate (the default for two or more design parameters), the design is chosen with an optimism bonus: it is the cheapest design whose estimated power plus 0.3 standard errors reaches the target (m + 0.3 SE >= target), so its estimated power can lie slightly below the target. With a cost threshold (\code{cost}), the reported design meets the threshold whenever a design within the boundaries does; if none does, a design above the threshold is still reported, with a warning that gives its cost.
 }
 \description{
 Perform a surrogate modeling approach to search for optimal study design parameters. For further guidance on how to use the package and the \code{find.design} function specifically, see the \href{https://github.com/flxzimmer/mlpwr}{Readme.md file}.
@@ -124,6 +127,29 @@ With a number, \code{find.design()} sets up its own local workers for the call
 and restores your plan afterwards. mlpwr has to be installed on the workers.
 
 A walkthrough with timings is in \code{vignette("parallel", package = "mlpwr")}.
+}
+
+\section{Noise functions across designs}{
+
+Advanced. A \code{noise_fun} function is normally called once per design. To
+model the noise across designs instead (e.g. a variance that depends
+smoothly on the sample size), give the function the attribute
+\code{all_designs = TRUE}. It is then called once per surrogate fit with the
+whole simulation data, a list with one element per design (with the design
+\code{x} and the simulation results \code{y}), and must return a numeric vector with
+one variance per design, in the same order. For example:
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{noise_fun <- function(dat) \{
+  n <- sapply(dat, function(d) d$x[1])
+  k <- sapply(dat, function(d) length(d$y))
+  s <- sapply(dat, function(d) sd(d$y))
+  fit <- lm(log(s) ~ log(n), weights = k)
+  exp(2 * fitted(fit)) / k
+\}
+attr(noise_fun, "all_designs") <- TRUE
+}\if{html}{\out{</div>}}
+
+The function is also used for the standard errors in \code{\link[=simulations_data]{simulations_data()}}.
 }
 
 \examples{

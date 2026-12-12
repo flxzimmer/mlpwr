@@ -11,9 +11,10 @@
 #' @param ci_perc numeric; specifying the desired confidence interval, e.g. 95% or 99%.
 #' @param time integer; seconds until termination
 #' @param costfun function that takes a vector of design parameters as input and outputs a cost, e.g. monetary costs. Necessary for simfuns with multiple input dimensions. For the exhaustive search over integer grids (see `optimizer`), costfun is evaluated for all grid points in one call where that gives exactly the pointwise values, e.g. for `function(n, k) 5 * n + 20 * k` or `function(x) 5 * x[1] + 20 * x[2]`. A costfun that cannot be evaluated that way (e.g. `function(x) sum(x)` or one with `if`) is used in the exhaustive search only on grids of at most 100 points; larger grids then use `rgenoud::genoud`.
-#' @param cost numeric; cost threshold. Design parameter set with highest power is searched among sets that fulfill this cost threshold.
+#' @param cost numeric; cost threshold. Design parameter set with highest power is searched among sets that fulfill this cost threshold. Any design that fulfills it is preferred to any design that does not. If no design within the boundaries fulfills it, the search still reports a design (the one with the smallest penalty for exceeding the threshold relative to it, minus its power) and gives a warning with the threshold and the design's cost.
 #' @param surrogate character; which surrogate model should be used. The default is 'logreg' for one design parameter and 'gpr' for multiple design parameters. The current options are: 'gpr', 'svr', 'logreg', 'reg' for one-dimensional designs and 'gpr' and 'svr' for multi-dimensional designs. Other values give an error.
 #' @param n.startsets integer; number of startsets used per dimension of simfun. `n.startsets` times the number of design parameters must be at least 3.
+#' @param start_range where the initial designs are placed, in the same format as `boundaries` (a vector `c(lower, upper)` for one design parameter, otherwise a list with one such vector per design parameter, named or in the order of `boundaries`). `NULL` (default): the initial designs are spread over `boundaries`, as in earlier versions. Otherwise the `n.startsets` times the number of design parameters initial designs are spread over `start_range` in the same way (both ends of each range, the rest in between), while the search for the design still covers all of `boundaries`. Use it when a plausible range for the design is known but the design should not be restricted to it: e.g. `boundaries = c(25, 1600)` with `start_range = c(100, 400)` starts with designs between 100 and 400 and can still move to any design between 25 and 1600. `start_range` must lie within `boundaries` and have a lower bound below its upper bound in every design parameter; with `integer = TRUE` it is rounded inwards to whole numbers, like `boundaries` (e.g. `c(100.5, 400.5)` becomes 101 to 400), and must lie within the rounded `boundaries`. It is only used to generate the initial data, so it is ignored (with a warning) when `dat` or `continue` is given, and it is not reused by `continue`. A non-`NULL` value is stored in the `settings` of the result.
 #' @param setsize The number of draws from the simfun in each iteration. By default, `evaluations` times `init.perc` divided by the number of initial designs (`n.startsets` times the number of design parameters); without `evaluations` (e.g. `evaluations = NULL` with `time` or `ci` as the only termination rule), the value for the default `evaluations = 4000` is used.
 #' @param init.perc numeric; percentage of evaluations used for the initialization phase
 #' @param dat list of data from a previous design result.
@@ -23,7 +24,7 @@
 #' @param continue Object of class designresult as created by the find.design function. Will be used to continue the search, using all collected simulation results so far. The settings of the previous search (e.g. `setsize`, `ci`, `time`, `control`, `aggregate_fun`, `noise_fun`, `integer`, `use_noise`, `autosave_dir`, `optimizer`, `parallel`) are reused unless they are given explicitly; so is the target (`power` or `cost`). `evaluations` is the number of additional evaluations. Results from mlpwr 1.1.1 and earlier store no settings (except `aggregate_fun`): for them, `continue` uses `noise_fun = "bernoulli"` and `optimizer = "genoud"`, the methods of those versions (unless given explicitly), so the continued search keeps its method; other settings take their defaults.
 #' @param goodvals currently unused; kept for backward compatibility. The search always treats higher criterion values (e.g. statistical power) as better, which corresponds to the value "high" (default). Other values give a warning.
 #' @param aggregate_fun function to aggregate results of the evaluations of the simulation function; the default is `mean`, as for statistical power.
-#' @param noise_fun how the noise variance of the aggregated Monte Carlo results at each design is obtained. Either a function, which is applied to each element of the simulation data (a list with the design `x` and the simulation results `y`) and returns the variance of the aggregate, or one of the character values `"logistic"` (default) and `"bernoulli"` for the variance \eqn{p(1-p)/n} of statistical power, where \eqn{n} is the number of performed evaluations at a design and \eqn{p} its power. With `"bernoulli"`, \eqn{p} is the design's own proportion of successes, as in mlpwr 1.1.1 and earlier (the default there). With `"logistic"`, the GPR surrogate takes \eqn{p} from a logistic regression of all simulation results on the design parameters instead: the design's own proportion gives designs with lucky draws more weight and biases the surrogate (upwards for power above .5). `"logistic"` only changes the fit of the GPR surrogate; elsewhere (the other surrogates, which do not use the noise variance, and the additional GPR that supplies the standard error for them and for the `ci` rule) it acts like `"bernoulli"`. Both character values are meant for statistical power, i.e. the mean of 0/1 (or `TRUE`/`FALSE`) simulation results: they ignore `aggregate_fun` (`p` is the mean of the results). The logistic regression of `"logistic"` needs 0/1 results; if `simfun` returns other results (e.g. proportions), a GPR search with `"logistic"` (and `use_noise = TRUE`) uses `"bernoulli"` instead, as mlpwr 1.1.1 did, says so in a message and stores `"bernoulli"` in the settings of the result. Use `noise_fun = "bernoulli"` to reproduce results of mlpwr 1.1.1; `continue` also uses it for results from mlpwr 1.1.1 (see `continue`).
+#' @param noise_fun how the noise variance of the aggregated Monte Carlo results at each design is obtained. Either a function, which is applied to each element of the simulation data (a list with the design `x` and the simulation results `y`) and returns the variance of the aggregate, or one of the character values `"logistic"` (default) and `"bernoulli"` for the variance \eqn{p(1-p)/n} of statistical power, where \eqn{n} is the number of performed evaluations at a design and \eqn{p} its power. With `"bernoulli"`, \eqn{p} is the design's own proportion of successes, as in mlpwr 1.1.1 and earlier (the default there). With `"logistic"`, the GPR surrogate takes \eqn{p} from a logistic regression of all simulation results on the design parameters instead: the design's own proportion gives designs with lucky draws more weight and biases the surrogate (upwards for power above .5). `"logistic"` only changes the fit of the GPR surrogate; elsewhere (the other surrogates, which do not use the noise variance, and the additional GPR that supplies the standard error for them and for the `ci` rule) it acts like `"bernoulli"`. Both character values are meant for statistical power, i.e. the mean of 0/1 (or `TRUE`/`FALSE`) simulation results: they ignore `aggregate_fun` (`p` is the mean of the results). The logistic regression of `"logistic"` needs 0/1 results; if `simfun` returns other results (e.g. proportions), a GPR search with `"logistic"` (and `use_noise = TRUE`) uses `"bernoulli"` instead, as mlpwr 1.1.1 did, says so in a message and stores `"bernoulli"` in the settings of the result. Use `noise_fun = "bernoulli"` to reproduce results of mlpwr 1.1.1; `continue` also uses it for results from mlpwr 1.1.1 (see `continue`). A function can also get all designs at once (see the section "Noise functions across designs").
 #' @param integer logical  indicating whether the design parameters are integers or not; the default is `TRUE`, which is suitable for sample size, for example.
 #' @param use_noise logical indicating whether noise variance should be used; the default is `TRUE`.
 #' @param optimizer character; how the next design is chosen from the surrogate model in each update. With `"auto"` (default), integer designs are searched exhaustively when the grid of integer design parameter combinations within the boundaries is small enough that this is faster than `rgenoud::genoud` (the number of grid points times the number of simulated designs is at most 100,000): the objective is evaluated at every grid point and the best one is taken (ties go to the point with the smallest first design parameter, then the smallest second, and so on). Larger grids and continuous designs (`integer = FALSE`) use `rgenoud::genoud`. With `"genoud"`, `rgenoud::genoud` alone is used, as in mlpwr 1.1.1 and earlier, e.g. to reproduce earlier results. Both settings use the random number stream in the same way, so they give identical results whenever `genoud` finds the best grid point (nearly always for one design parameter).
@@ -64,7 +65,27 @@
 #'
 #' A walkthrough with timings is in `vignette("parallel", package = "mlpwr")`.
 #'
-#' @return function returns an object of class designresult
+#' @section Noise functions across designs:
+#' Advanced. A `noise_fun` function is normally called once per design. To
+#' model the noise across designs instead (e.g. a variance that depends
+#' smoothly on the sample size), give the function the attribute
+#' `all_designs = TRUE`. It is then called once per surrogate fit with the
+#' whole simulation data, a list with one element per design (with the design
+#' `x` and the simulation results `y`), and must return a numeric vector with
+#' one variance per design, in the same order. For example:
+#' ```
+#' noise_fun <- function(dat) {
+#'   n <- sapply(dat, function(d) d$x[1])
+#'   k <- sapply(dat, function(d) length(d$y))
+#'   s <- sapply(dat, function(d) sd(d$y))
+#'   fit <- lm(log(s) ~ log(n), weights = k)
+#'   exp(2 * fitted(fit)) / k
+#' }
+#' attr(noise_fun, "all_designs") <- TRUE
+#' ```
+#' The function is also used for the standard errors in [simulations_data()].
+#'
+#' @return function returns an object of class designresult. Its element `final` holds the recommended design (`design`), its estimated power (`power`, the mean of the surrogate model), the standard error of that estimate (`se`) and its cost (`cost`). With a power target and the GPR surrogate (the default for two or more design parameters), the design is chosen with an optimism bonus: it is the cheapest design whose estimated power plus 0.3 standard errors reaches the target (m + 0.3 SE >= target), so its estimated power can lie slightly below the target. With a cost threshold (`cost`), the reported design meets the threshold whenever a design within the boundaries does; if none does, a design above the threshold is still reported, with a warning that gives its cost.
 #' @export
 #'
 #' @examples \donttest{
@@ -149,7 +170,7 @@ find.design <- function(simfun, boundaries, power = NULL,
     n.startsets = 4, init.perc = 0.2, setsize = NULL,
     continue = NULL, dat = NULL, silent = FALSE, autosave_dir = NULL,
     control = list(),goodvals="high",aggregate_fun = mean,noise_fun = "logistic",integer=TRUE,use_noise=TRUE,
-    optimizer = c("auto", "genoud"), parallel = FALSE) {
+    optimizer = c("auto", "genoud"), parallel = FALSE, start_range = NULL) {
 
     # goodvals is not implemented: higher values are always treated as better
     if (!identical(goodvals, "high"))
@@ -230,6 +251,19 @@ find.design <- function(simfun, boundaries, power = NULL,
     if (isTRUE(integer))
         boundaries <- integer_boundaries(boundaries)
 
+    # where the initial designs go (NULL: spread over the boundaries);
+    # only used for the initial data
+    if (!is.null(start_range)) {
+        if (!is.null(dat)) {
+            warning("start_range is ignored: the search uses the existing ",
+                "data of dat or continue and places no initial designs.",
+                call. = FALSE)
+            start_range <- NULL
+        } else {
+            start_range <- check_start_range(start_range, boundaries, integer)
+        }
+    }
+
     # determine number of points
     n.points <- n.startsets * length(boundaries)
 
@@ -301,8 +335,8 @@ find.design <- function(simfun, boundaries, power = NULL,
     # Generate initialization data if not
     # available
     if (is.null(dat)) {
-        points <- initpoints(boundaries = boundaries,
-            n.points = n.points, integer=integer)
+        points <- initpoints(boundaries = if (is.null(start_range))
+            boundaries else start_range, n.points = n.points, integer=integer)
         dat <- addval(simfun = simfun, points = points,
             each = setsize, autosave_dir = autosave_dir, par = par)
     }
@@ -464,6 +498,10 @@ find.design <- function(simfun, boundaries, power = NULL,
             autosave_dir = autosave_dir,
             optimizer = optimizer,
             parallel = parallel))
+
+    # (stored only when given, so default results are unchanged)
+    if (!is.null(start_range))
+        re$settings$start_range <- start_range
 
     class(re) <- "designresult"
 

@@ -84,6 +84,13 @@ print.summary.designresult <- function(x, ...) {
     cat("\nSurrogate: ", paste(surrogate, sep = "\n",
         collapse = "\n"), sep = "")
 
+    # power target with the GPR surrogate: the design was chosen with the
+    # optimism bonus of get.pred() (see the value section of ?find.design)
+    if (optimism_note(ds))
+        cat("\nNote: with the GPR surrogate the design is chosen with an",
+            "optimism bonus\n(m + 0.3 SE >= target), so its estimated power",
+            "can lie slightly below the target.")
+
 
     cat("\n")
     cat("\n")
@@ -91,3 +98,12 @@ print.summary.designresult <- function(x, ...) {
     invisible(ds)
 }
 
+
+
+# TRUE if the design of a designresult was chosen with the optimism bonus:
+# a power target (no cost threshold), the GPR surrogate and use_noise (the
+# bonus needs the GPR's standard error, see get.pred()).
+optimism_note <- function(ds) {
+    identical(ds$surrogate, "gpr") && !is.null(ds$power) &&
+        is.null(ds$cost) && !isFALSE(ds$settings$use_noise)
+}
